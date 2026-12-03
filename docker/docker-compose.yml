@@ -1,0 +1,57 @@
+services:
+  catalog-service:
+    image: catalog-service
+    ports:
+    - 127.0.0.1:9001:9001
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://polar-postgres:5432/polardb_catalog
+      BPL_JVM_THREAD_COUNT: '50'
+      POLAR_TESTDATA_ENABLED: 'true'
+    depends_on:
+      polar-postgres:
+        condition: service_healthy
+  edge-service:
+    image: edge-service
+    ports:
+    - 127.0.0.1:9000:9000
+    environment:
+      CATALOG_SERVICE_URL: http://catalog-service:9001
+      SPRING_DATA_REDIS_HOST: polar-redis
+      BPL_JVM_THREAD_COUNT: '50'
+    depends_on:
+    - polar-keycloak
+    - polar-redis
+    - catalog-service
+    restart: on-failure
+  polar-postgres:
+    image: postgres:17
+    ports:
+    - 127.0.0.1:5432:5432
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: polardb_catalog
+      PGDATA: /var/lib/postgresql/data/pgdata
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U user -d polardb_catalog
+      interval: 3s
+      timeout: 2s
+      retries: 20
+  polar-redis:
+    image: redis:7
+    ports:
+    - 127.0.0.1:6379:6379
+  polar-keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    ports:
+    - 127.0.0.1:8080:8080
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: user
+      KC_BOOTSTRAP_ADMIN_PASSWORD: password
+    command:
+    - start-dev
+    - --import-realm
+    volumes:
+    - ../keycloak:/opt/keycloak/data/import:ro
